@@ -1,0 +1,31 @@
+@startuml
+title Decorator – rozšírenie obmedzovača o metriky
+
+interface IRateLimiter {
+    + try_consume(now): bool
+}
+
+class TokenBucket {
+    + try_consume(now): bool
+}
+
+class FixedWindow {
+    + try_consume(now): bool
+}
+
+class MetricsRateLimiter {
+    - limiter_: unique_ptr<IRateLimiter>
+    - accepted_count_: atomic<uint64_t>
+    - rejected_count_: atomic<uint64_t>
+    + try_consume(now): bool
+    + accepted_count(): uint64_t
+    + rejected_count(): uint64_t
+}
+
+TokenBucket ..|> IRateLimiter
+FixedWindow ..|> IRateLimiter
+MetricsRateLimiter ..|> IRateLimiter
+
+MetricsRateLimiter *-- IRateLimiter : obaľuje
+
+@enduml

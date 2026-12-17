@@ -1,0 +1,37 @@
+@startuml
+title Zostavenie a životnosť aplikácie (nie samostatný návrhový vzor)
+
+class MatchingEngineApplication {
+    - processor_: RequestProcessor
+    - subscriber_: OrderBookSubscriber
+    - channel_: MessageChannelSimulator
+    - gateway_: TcpGateway
+    + MatchingEngineApplication(port, config)
+    + ~MatchingEngineApplication()
+    + run(): void
+    + stop(): void
+}
+
+class TcpGateway {
+    - processor_: RequestProcessor&
+    + run(): void
+    + stop(): void
+}
+
+class RequestProcessor {
+    + process(request_id, request)
+    + snapshot()
+    + subscribe(observer): void
+}
+
+class OrderBookSubscriber
+class MessageChannelSimulator
+
+MatchingEngineApplication *-- RequestProcessor
+MatchingEngineApplication *-- TcpGateway
+MatchingEngineApplication *-- OrderBookSubscriber
+MatchingEngineApplication *-- MessageChannelSimulator
+TcpGateway --> RequestProcessor : odovzdáva workeru
+MessageChannelSimulator --> OrderBookSubscriber : okamžité doručenie
+
+@enduml

@@ -1,0 +1,4 @@
+pandoc -f markdown+lists_without_preceding_blankline --lua-filter=pdf-format.lua --pdf-engine=pdflatex doc-template-sk.md -o doc-template-sk.pdf
+
+# Pri zmene PUML najskor obnovit PNG a vektorove PDF obrazky:
+# .\render-diagrams.ps1 -PlantUmlJar "C:\cesta\k\plantuml.jar"

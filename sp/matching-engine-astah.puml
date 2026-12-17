@@ -1,0 +1,511 @@
+@startuml
+' Keep the full diagram within the Astah plugin's PNG preview limit.
+scale max 4000 width
+title Matching Engine | C++ class diagram
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype polyline
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ArrowColor #46576C
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #506780
+skinparam classFontColor #17283D
+skinparam packageBorderColor #8295AC
+skinparam packageFontColor #17283D
+skinparam nodesep 35
+skinparam ranksep 45
+
+' Packages follow the src subdirectories.
+' C++ structs use UML classes with the struct stereotype for Astah import.
+
+package orderbook #F1F8F5 {
+  class Order <<struct>> {
+    +id : OrderId
+    +side : Side
+    +price : Price
+    +quantity : Quantity
+    +filled_quantity : Quantity
+    +sequence : Sequence
+    +status : OrderStatus
+    +account_id : AccountId
+    +Order(order_id: OrderId, order_side: Side, order_price: Price, order_quantity: Quantity, order_sequence: Sequence, order_account_id: AccountId = 0)
+    +remaining_quantity() const noexcept : Quantity
+    +apply_fill(quantity_: Quantity) : bool
+  }
+
+  class NewOrder <<struct>> {
+    +id : OrderId
+    +side : Side
+    +price : Price
+    +quantity : Quantity
+    +account_id : AccountId
+    +operator==(const NewOrder&) const : bool = default
+  }
+
+  class CancelOrder <<struct>> {
+    +id : OrderId
+    +account_id : AccountId
+    +operator==(const CancelOrder&) const : bool = default
+  }
+
+  class OrderBook {
+    -bids_ : std::map<Price, PriceLevel, std::greater<Price>>
+    -asks_ : std::map<Price, PriceLevel, std::less<Price>>
+    -order_index_ : std::unordered_map<OrderId, OrderLocation>
+    +add_order(side: Side, price: Price, quantity: Quantity) : bool
+    +best_bid() const noexcept : std::optional<Price>
+    +best_ask() const noexcept : std::optional<Price>
+    +bid_level(price: Price) const noexcept : const PriceLevel*
+    +ask_level(price: Price) const noexcept : const PriceLevel*
+    +bid_level_count() const noexcept : std::size_t
+    +ask_level_count() const noexcept : std::size_t
+    +{static} prices_cross(side: Side, incoming_price: Price, resting_price: Price) noexcept : bool
+    +best_opposite_price(side: Side) const noexcept : std::optional<Price>
+    +execute_event(incoming: Order&, resting: Order&) : std::optional<ExecutionEvent>
+    +match_order(incoming: Order&) : std::vector<ExecutionEvent>
+    +process_order(incoming: Order) : std::vector<ExecutionEvent>
+    +cancel_order(id: OrderId) : bool
+    +replace_order(old_id: OrderId, replacement: Order) : std::optional<std::vector<ExecutionEvent>>
+    +contains_order(id: OrderId) const : bool
+    +snapshot() const : OrderBookSnapshot
+    +restore(snapshot: const OrderBookSnapshot&) : bool
+    +apply_delta(delta: const OrderBookDelta&) : bool
+    +find_order(id: OrderId) const noexcept : const Order*
+    -{static} append_snapshot_side<Book>(book: const Book&, side: Side, out: std::vector<PriceLevelSnapshot>&) : void
+    -match_against<Book>(incoming: Order&, opposite_book: Book&, executions: std::vector<ExecutionEvent>&) : void
+    -is_valid_order(order: const Order&) const : bool
+  }
+
+  class PriceLevel <<struct>> {
+    +total_quantity : Quantity
+    +order_count : std::size_t
+    +orders : std::list<Order>
+  }
+
+  class ExecutionEvent <<struct>> {
+    +buy_order_id_ : OrderId
+    +sell_order_id_ : OrderId
+    +buy_account_id_ : AccountId
+    +sell_account_id_ : AccountId
+    +execution_price_ : Price
+    +executed_quantity_ : Quantity
+  }
+
+  class OrderLocation <<struct>> {
+    +side : Side
+    +price : Price
+    +order_it : std::list<Order>::iterator
+  }
+
+  class OrderSnapshot <<struct>> {
+    +id : OrderId
+    +side : Side
+    +price : Price
+    +quantity : Quantity
+    +filled_quantity : Quantity
+    +sequence : Sequence
+    +status : OrderStatus
+    +account_id : AccountId
+    +remaining_quantity() const noexcept : Quantity
+    +operator==(const OrderSnapshot&) const : bool = default
+  }
+
+  class PriceLevelSnapshot <<struct>> {
+    +side : Side
+    +price : Price
+    +total_quantity : Quantity
+    +orders : std::vector<OrderSnapshot>
+    +operator==(const PriceLevelSnapshot&) const : bool = default
+  }
+
+  class OrderBookSnapshot <<struct>> {
+    +bids : std::vector<PriceLevelSnapshot>
+    +asks : std::vector<PriceLevelSnapshot>
+    +operator==(const OrderBookSnapshot&) const : bool = default
+  }
+
+  class AddOrder <<struct>> {
+    +order : OrderSnapshot
+  }
+
+  class UpdateOrder <<struct>> {
+    +order : OrderSnapshot
+  }
+
+  class RemoveOrder <<struct>> {
+    +order_id : OrderId
+  }
+
+  class OrderBookDelta <<struct>> {
+    +sequence : Sequence
+    +operations : std::vector<OrderBookOperation>
+  }
+
+  class RequestProcessor {
+    -order_book_ : OrderBook
+    -risk_ : RiskConfig
+    -processed_requests_ : std::unordered_map<RequestId, CachedRequest>
+    -history_ : std::vector<CommandRecord>
+    -audit_log_ : std::vector<AuditEvent>
+    -positions_ : std::unordered_map<AccountId, std::int64_t>
+    -open_buy_quantity_ : std::unordered_map<AccountId, Quantity>
+    -open_sell_quantity_ : std::unordered_map<AccountId, Quantity>
+    -next_command_sequence_ : Sequence
+    -next_order_sequence_ : Sequence
+    +explicit RequestProcessor(risk: RiskConfig = {})
+    +process(request_id: RequestId, request: const ClientRequest&) : RequestResult
+    +process(request_id: RequestId, command_sequence: Sequence, request: const ClientRequest&) : RequestResult
+    +replay(records: const std::vector<CommandRecord>&) : std::vector<RequestResult>
+    +order_book() const noexcept : const OrderBook&
+    +history() const noexcept : const std::vector<CommandRecord>&
+    +audit_log() const noexcept : const std::vector<AuditEvent>&
+    +position(account_id: AccountId) const noexcept : std::int64_t
+    +risk_config() const noexcept : RiskConfig
+    +next_command_sequence() const noexcept : Sequence
+    +next_order_sequence() const noexcept : Sequence
+    -{static} rejected(error: RequestError) : RequestResult
+    -{static} map_validation_error(error: ValidationError) : RequestError
+    -execute(request: const ClientRequest&) : RequestResult
+    -{static} account_id_of(request: const ClientRequest&) noexcept : AccountId
+    -{static} saturating_add(base: std::int64_t, amount: Quantity) noexcept : std::int64_t
+    -{static} saturating_subtract(base: std::int64_t, amount: Quantity) noexcept : std::int64_t
+    -within_position_limit(account: AccountId, side: Side, quantity: Quantity, excluded_order: std::optional<OrderId> = std::nullopt) const : bool
+    -add_open_quantity(account: AccountId, side: Side, quantity: Quantity) : void
+    -subtract_open_quantity(account: AccountId, side: Side, quantity: Quantity) : void
+    -apply_position_delta(account: AccountId, delta: std::int64_t) : void
+    -update_risk_state(incoming: const NewOrder&, executions: const std::vector<ExecutionEvent>&) : void
+    -execute_new(command: const NewOrder&) : RequestResult
+    -execute_cancel(command: const CancelOrder&) : RequestResult
+    -execute_replace(command: const ReplaceOrder&) : RequestResult
+  }
+
+  class "RequestProcessor::CachedRequest" as CachedRequest <<private nested>> <<struct>> {
+    +command_sequence : Sequence
+    +request : ClientRequest
+    +result : RequestResult
+  }
+
+  class ReplaceOrder <<struct>> {
+    +old_id : OrderId
+    +replacement : NewOrder
+    +operator==(const ReplaceOrder&) const : bool = default
+  }
+
+  class RequestResult <<struct>> {
+    +accepted : bool
+    +executions : std::vector<ExecutionEvent>
+    +error : RequestError
+  }
+
+  class RiskConfig <<struct>> {
+    +max_order_size : Quantity
+    +max_position : Quantity
+  }
+
+  class CommandRecord <<struct>> {
+    +request_id : RequestId
+    +command_sequence : Sequence
+    +request : ClientRequest
+  }
+
+  class AuditEvent <<struct>> {
+    +request_id : RequestId
+    +command_sequence : Sequence
+    +account_id : AccountId
+    +request : ClientRequest
+    +result : RequestResult
+  }
+
+  class OrderBookPublisher {
+    -book_ : OrderBook
+    -sequence_ : Sequence
+    +submit_order(order: Order) : std::optional<OrderBookDelta>
+    +cancel_order(id: OrderId) : std::optional<OrderBookDelta>
+    +snapshot() const : SequencedSnapshot
+    +last_sequence() const noexcept : Sequence
+    +book() const noexcept : const OrderBook&
+    -{static} make_operations(before: const OrderBookSnapshot&, after: const OrderBookSnapshot&) : std::vector<OrderBookOperation>
+  }
+
+  class SequencedSnapshot <<struct>> {
+    +sequence : Sequence
+    +snapshot : OrderBookSnapshot
+  }
+
+  class OrderBookSubscriber {
+    -book_ : OrderBook
+    -last_sequence_ : Sequence
+    -state_ : SubscriberState
+    +on_snapshot(incoming: const SequencedSnapshot&) : SubscriberResult
+    +on_delta(delta: const OrderBookDelta&) : SubscriberResult
+    +state() const noexcept : SubscriberState
+    +last_sequence() const noexcept : Sequence
+    +book() const noexcept : const OrderBook&
+  }
+
+  class MessageChannelSimulator {
+    -subscriber_ : OrderBookSubscriber&
+    -pending_ : std::deque<OrderBookDelta>
+    +explicit MessageChannelSimulator(subscriber: OrderBookSubscriber&)
+    +enqueue(delta: const OrderBookDelta&) : void
+    +drop_next() : bool
+    +deliver_next() : std::optional<SubscriberResult>
+    +deliver_at(index: std::size_t) : std::optional<SubscriberResult>
+    +duplicate_next() : std::optional<std::pair<SubscriberResult, SubscriberResult>>
+    +pending_count() const noexcept : std::size_t
+  }
+
+  class "replay_log::Recorder" as Recorder {
+    -seed_ : std::uint64_t
+    -processor_ : RequestProcessor
+    -records_ : std::vector<CommandRecord>
+    -results_ : std::vector<RequestResult>
+    +explicit Recorder(seed: std::uint64_t, risk: RiskConfig = {})
+    +record(record: const CommandRecord&) : RequestResult
+    +record(request_id: RequestId, command_sequence: Sequence, request: const ClientRequest&) : RequestResult
+    +finish() const : Recording
+    +processor() const noexcept : const RequestProcessor&
+    +results() const noexcept : const std::vector<RequestResult>&
+  }
+
+  class "replay_log::Recording" as Recording <<struct>> {
+    +seed : std::uint64_t
+    +risk_config : RiskConfig
+    +records : std::vector<CommandRecord>
+    +input_checksum : std::uint64_t
+    +outcome_checksum : std::uint64_t
+  }
+
+  class "replay_log::Replayer" as Replayer {
+    +{static} replay_and_validate(recording: const Recording&) : ReplayReport
+  }
+
+  class "replay_log::ReplayReport" as ReplayReport <<struct>> {
+    +error : ReplayError
+    +actual_input_checksum : std::uint64_t
+    +actual_outcome_checksum : std::uint64_t
+    +results : std::vector<RequestResult>
+    +audit_events : std::vector<AuditEvent>
+    +valid() const noexcept : bool
+  }
+
+  class "replay_log::Fnv1a64" as Fnv1a64 {
+    -{static} kOffsetBasis : constexpr std::uint64_t
+    -{static} kPrime : constexpr std::uint64_t
+    -state_ : std::uint64_t
+    +add_byte(value: std::uint8_t) noexcept : void
+    +add_u64(value: std::uint64_t) noexcept : void
+    +add_bool(value: bool) noexcept : void
+    +value() const noexcept : std::uint64_t
+  }
+
+
+
+  class "binary_protocol::ResultEvent" as ResultEvent <<struct>> {
+    +request_id : RequestId
+    +command_sequence : Sequence
+    +result : RequestResult
+  }
+}
+
+package network #EDF5FC {
+  class TcpGateway {
+    -processor_ : RequestProcessor&
+    -port_ : std::uint16_t
+    -config_ : GatewayConfig
+    -stop_requested_ : std::atomic<bool>
+    -next_request_id_ : RequestId
+    -next_client_id_ : std::uint64_t
+    -worker_ : MatchingWorker*
+    -account_limiters_ : std::unordered_map<AccountId, std::unique_ptr<TokenBucket>>
+    -{static} max_message_size : constexpr std::size_t = 4096
+    -{static} max_output_size : constexpr std::size_t = 64 * 1024
+    +explicit TcpGateway(processor: RequestProcessor&, port: std::uint16_t = 9000, config: GatewayConfig = {})
+    +run() : void
+    +stop() noexcept : void
+    -process_line(client: ClientSession&, line: const std::string&, client_sequence: std::uint64_t) : bool
+    -{static} queue_ordered_response(client: ClientSession&, client_sequence: std::uint64_t, response: std::string) : bool
+    -{static} flush_output(client: ClientSession&) : bool
+  }
+
+  class GatewayConfig <<struct>> {
+    +per_connection_rate_limit : RateLimitConfig
+    +per_account_rate_limit : RateLimitConfig
+    +account_credentials : std::unordered_map<AccountId, std::string>
+    +max_connections : std::size_t
+    +request_queue_capacity : std::size_t
+  }
+
+  class RateLimitConfig <<struct>> {
+    +capacity : double
+    +refill_rate : double
+  }
+
+  class ClientSession <<struct>> {
+    +id : std::uint64_t
+    +fd : int
+    +input : std::string
+    +output : std::string
+    +output_offset : std::size_t
+    +drop : bool
+    +next_client_sequence : std::uint64_t
+    +next_response_sequence : std::uint64_t
+    +pending_response_bytes : std::size_t
+    +ordered_responses : std::map<std::uint64_t, std::string>
+    +close_after_sequence : std::optional<std::uint64_t>
+    +account_id : std::optional<AccountId>
+    +connection_limiter : TokenBucket
+    +account_limiter : TokenBucket*
+    +ClientSession(logical_id: std::uint64_t, socket: int, limits: const RateLimitConfig&)
+  }
+
+  class TokenBucket {
+    +{field} Clock = std::chrono::steady_clock
+    +{field} TimePoint = Clock::time_point
+    -capacity_ : double
+    -refill_rate_ : double
+    -tokens_ : double
+    -last_refill_ : TimePoint
+    +TokenBucket(capacity: double, refill_rate: double, now: TimePoint = Clock::now())
+    +try_consume(now: TimePoint = Clock::now()) : bool
+    -refill(now: TimePoint) : void
+  }
+
+  class MatchingWorker {
+    -processor_ : RequestProcessor&
+    -requests_ : BoundedQueue<QueuedRequest>
+    -completions_ : BoundedQueue<RequestCompletion>
+    -notification_fd_ : int
+    -thread_ : std::thread
+    -finished_ : std::atomic<bool>
+    +MatchingWorker(processor: RequestProcessor&, request_capacity: std::size_t, completion_capacity: std::size_t)
+    +~MatchingWorker()
+    +MatchingWorker(const MatchingWorker&) = delete
+    +operator=(const MatchingWorker&) : MatchingWorker& = delete
+    +try_submit(request: const QueuedRequest&) : bool
+    +notification_fd() const noexcept : int
+    +try_take_completion() : std::optional<RequestCompletion>
+    +stop_accepting() noexcept : void
+    +join() : void
+    +finished() const noexcept : bool
+    +completions_empty() const : bool
+    -run() noexcept : void
+    -notify_gateway() const noexcept : void
+    -abort_and_join() noexcept : void
+  }
+
+  class QueuedRequest <<struct>> {
+    +client_id : std::uint64_t
+    +request_id : RequestId
+    +client_sequence : std::uint64_t
+    +request : ClientRequest
+  }
+
+  class RequestCompletion <<struct>> {
+    +client_id : std::uint64_t
+    +request_id : RequestId
+    +client_sequence : std::uint64_t
+    +result : RequestResult
+    +internal_error : bool
+  }
+
+  class BoundedQueue<T> {
+    -capacity_ : const std::size_t
+    -mutex_ : mutable std::mutex
+    -not_empty_ : std::condition_variable
+    -not_full_ : std::condition_variable
+    -queue_ : std::deque<T>
+    -closed_ : bool
+    +explicit BoundedQueue(capacity: std::size_t)
+    +BoundedQueue(const BoundedQueue&) = delete
+    +operator=(const BoundedQueue&) : BoundedQueue& = delete
+    +try_push(value: T) : bool
+    +wait_push(value: T) : bool
+    +wait_pop() : std::optional<T>
+    +try_pop() : std::optional<T>
+    +close() noexcept : void
+    +size() const : std::size_t
+    +capacity() const noexcept : std::size_t
+    +closed() const : bool
+  }
+}
+
+' Live book and snapshot ownership.
+OrderBook *-- "0..*" PriceLevel : bids_, asks_
+OrderBook *-- "0..*" OrderLocation : order_index_
+PriceLevel *-- "0..*" Order : orders
+OrderLocation --> "1" Order : order_it
+OrderBook ..> ExecutionEvent : emits
+OrderBook ..> OrderBookSnapshot : snapshots / restores
+OrderBook ..> OrderBookDelta : applies
+OrderBookSnapshot *-- "0..*" PriceLevelSnapshot : bids, asks
+PriceLevelSnapshot *-- "0..*" OrderSnapshot : orders
+AddOrder *-- "1" OrderSnapshot : order
+UpdateOrder *-- "1" OrderSnapshot : order
+OrderBookDelta *-- "0..*" AddOrder : operations (variant alternative)
+OrderBookDelta *-- "0..*" UpdateOrder : operations (variant alternative)
+OrderBookDelta *-- "0..*" RemoveOrder : operations (variant alternative)
+
+' Requests, results and the processor's state.
+RequestProcessor *-- "1" OrderBook : order_book_
+RequestProcessor *-- "1" RiskConfig : risk_
+RequestProcessor *-- "0..*" CachedRequest : processed_requests_
+RequestProcessor *-- "0..*" CommandRecord : history_
+RequestProcessor *-- "0..*" AuditEvent : audit_log_
+RequestProcessor ..> RequestResult : returns
+RequestProcessor ..> NewOrder : handles
+RequestProcessor ..> CancelOrder : handles
+RequestProcessor ..> ReplaceOrder : handles
+CachedRequest *-- "1" RequestResult : result
+AuditEvent *-- "1" RequestResult : result
+ReplaceOrder *-- "1" NewOrder : replacement
+RequestResult *-- "0..*" ExecutionEvent : executions
+
+' The publisher and subscriber each have their own OrderBook.
+OrderBookPublisher *-- "1" OrderBook : book_
+OrderBookSubscriber *-- "1" OrderBook : book_
+OrderBookPublisher ..> SequencedSnapshot : creates
+OrderBookPublisher ..> OrderBookDelta : publishes
+SequencedSnapshot *-- "1" OrderBookSnapshot : snapshot
+OrderBookSubscriber ..> SequencedSnapshot : receives
+OrderBookSubscriber ..> OrderBookDelta : receives
+MessageChannelSimulator --> "1" OrderBookSubscriber : subscriber_
+MessageChannelSimulator *-- "0..*" OrderBookDelta : pending_
+
+' The recorder keeps a processor member; replay constructs one for the call.
+Recorder *-- "1" RequestProcessor : processor_
+Recorder *-- "0..*" CommandRecord : records_
+Recorder *-- "0..*" RequestResult : results_
+Recorder ..> Recording : creates
+Recording *-- "1" RiskConfig : risk_config
+Recording *-- "0..*" CommandRecord : records
+Replayer ..> Recording : reads
+Replayer ..> RequestProcessor : creates locally
+Replayer ..> ReplayReport : returns
+ReplayReport *-- "0..*" RequestResult : results
+ReplayReport *-- "0..*" AuditEvent : audit_events
+
+ResultEvent *-- "1" RequestResult : result
+
+' run() owns the worker and sessions in local unique_ptrs. worker_ is a
+' temporary observer, and each authenticated session borrows its account bucket.
+TcpGateway --> "1" RequestProcessor : processor_
+TcpGateway --> "0..1" MatchingWorker : worker_
+TcpGateway ..> ClientSession : creates in run()
+TcpGateway *-- "1" GatewayConfig : config_
+TcpGateway *-- "0..*" TokenBucket : account_limiters_
+GatewayConfig *-- "1" RateLimitConfig : per_connection_rate_limit
+GatewayConfig *-- "1" RateLimitConfig : per_account_rate_limit
+ClientSession *-- "1" TokenBucket : connection_limiter
+ClientSession --> "0..1" TokenBucket : account_limiter
+MatchingWorker --> "1" RequestProcessor : processor_
+MatchingWorker *-- "1" BoundedQueue : requests_ (T = QueuedRequest)
+MatchingWorker ..> QueuedRequest : accepts
+MatchingWorker *-- "1" BoundedQueue : completions_ (T = RequestCompletion)
+MatchingWorker ..> RequestCompletion : produces
+RequestCompletion *-- "1" RequestResult : result
+
+@enduml

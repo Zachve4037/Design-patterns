@@ -1,0 +1,16 @@
+@startuml cat
+
+class Cat {
+    - name: String
+    + purr(): void
+    + getLives(): int
+}
+
+class Mouse {
+    - name: String
+    + run: void
+}
+
+Cat -r-> Mouse: "> chases "
+
+@enduml

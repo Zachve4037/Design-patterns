@@ -1,0 +1,32 @@
+@startuml
+title Chain of Responsibility – validácia požiadaviek
+left to right direction
+
+abstract class IRequestValidationHandler {
+    - next_
+    + set_next(next)
+    + handle(request, context)
+    # validate_current(request, context)
+}
+
+class BasicValidationHandler
+class OrderStateValidationHandler
+class MaxOrderSizeValidationHandler
+class OrderUniquenessValidationHandler
+class PositionLimitValidationHandler
+
+IRequestValidationHandler <|-- BasicValidationHandler
+IRequestValidationHandler <|-- OrderStateValidationHandler
+IRequestValidationHandler <|-- MaxOrderSizeValidationHandler
+IRequestValidationHandler <|-- OrderUniquenessValidationHandler
+IRequestValidationHandler <|-- PositionLimitValidationHandler
+IRequestValidationHandler *-- "0..1" IRequestValidationHandler : next_
+
+class RequestProcessor {
+    - validation_chain_
+    - validate_request(request)
+}
+
+RequestProcessor *-- IRequestValidationHandler : prvý handler
+
+@enduml

@@ -1,0 +1,43 @@
+@startuml
+title Builder – konštrukcia konfigurácie sieťovej brány
+
+skinparam classAttributeIconSize 0
+
+interface IGatewayConfigBuilder {
+    + reset(): void
+    + build_connection_policy(...): void
+    + build_account_policy(...): void
+    + build_accounts(...): void
+    + build_capacity(...): void
+}
+
+abstract class GatewayConfigBuilder {
+    - config_: GatewayConfig
+    - completed_steps_: unsigned
+    + reset(): void
+    + get_result(): GatewayConfig
+}
+
+class PlainGatewayConfigBuilder <<plain factories>> {
+    + build_connection_policy(...): void
+    + build_account_policy(...): void
+}
+
+class MetricsGatewayConfigBuilder <<metrics factories>> {
+    + build_connection_policy(...): void
+    + build_account_policy(...): void
+}
+
+class GatewayConfigDirector {
+    + construct(builder, settings): void
+}
+
+class GatewayConfig <<Product>>
+
+GatewayConfigBuilder ..|> IGatewayConfigBuilder
+PlainGatewayConfigBuilder --|> GatewayConfigBuilder
+MetricsGatewayConfigBuilder --|> GatewayConfigBuilder
+GatewayConfigDirector ..> IGatewayConfigBuilder : volá stavebné kroky
+GatewayConfigBuilder *-- GatewayConfig : zostavuje
+
+@enduml

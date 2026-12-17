@@ -1,0 +1,102 @@
+@startuml
+class Animator {
+  + playForward(root: TimelineNode, targets: Map<String, Set<AnimationTarget>>): Playback
+  + playBackward(root: TimelineNode, targets: Map<String, Set<AnimationTarget>>): Playback
+  + cancel(playback: Playback): void
+  + tick(deltaSeconds: double): void
+}
+
+class Playback {
+  + advance(deltaSeconds: double): void
+  + position(): double
+  + isFinished(): boolean
+  + evaluate(sink: FrameMixer): void
+}
+
+abstract class TimelineNode {
+  + duration(): double
+  + evaluate(localTime: double, targets: Map<String, Set<AnimationTarget>>, sink: FrameMixer): void
+}
+
+class EffectClip {
+  + EffectClip(targetKey: String, seconds: double, effect: Effect)
+}
+
+class Sequence {
+  + Sequence(children: List<TimelineNode>)
+}
+
+class Parallel {
+  + Parallel(children: List<TimelineNode>)
+}
+
+interface Effect {
+  + sample(progress: double): Contribution
+}
+
+class Translation {
+  + Translation(delta: Vector3)
+}
+
+class Rotation {
+  + Rotation(axis: Vector3, angle: double)
+}
+
+class Highlight {
+  + Highlight(color: Color, intensity: double)
+}
+
+class UnknownEffect {
+  + UnknownEffect(typeId: String, version: int, parameters: Map<String, String>)
+  + originalType(): String
+  + originalVersion(): int
+  + originalParameters(): Map<String, String>
+}
+
+class EffectPool {
+  + register(typeId: String, version: int, creator: Function<Map<String, String>, Effect>): void
+  + get(typeId: String, version: int, parameters: Map<String, String>): Effect
+}
+
+class FrameMixer {
+  + beginFrame(): void
+  + add(target: AnimationTarget, value: Contribution): void
+  + applyFrame(): void
+}
+
+interface AnimationTarget {
+  + readState(): TargetState
+  + writeState(state: TargetState): void
+}
+
+class SequenceCodec {
+  + load(filePath: String): TimelineNode
+  + save(filePath: String, root: TimelineNode): void
+}
+
+Animator *-- Playback
+Animator *-- FrameMixer
+Playback --> TimelineNode
+Playback ..> FrameMixer
+Playback --> AnimationTarget
+
+TimelineNode <|-- EffectClip
+TimelineNode <|-- Sequence
+TimelineNode <|-- Parallel
+Sequence *-- TimelineNode
+Parallel *-- TimelineNode
+EffectClip --> Effect
+EffectClip ..> FrameMixer
+
+Effect <|.. Translation
+Effect <|.. Rotation
+Effect <|.. Highlight
+Effect <|.. UnknownEffect
+EffectPool o-- Effect
+EffectPool ..> UnknownEffect
+
+FrameMixer --> AnimationTarget
+
+SequenceCodec --> EffectPool
+SequenceCodec ..> TimelineNode
+@enduml

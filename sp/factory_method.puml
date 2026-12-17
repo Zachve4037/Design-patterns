@@ -1,0 +1,40 @@
+@startuml
+title Factory Method – vytváranie obmedzovačov požiadaviek
+
+interface IRateLimiterFactory {
+    + create(config: RateLimitConfig): unique_ptr<IRateLimiter>
+}
+
+class TokenBucketFactory
+
+class FixedWindowFactory
+
+class MetricsRateLimiterFactory
+
+interface IRateLimiter {
+    + try_consume(now): bool
+}
+
+class TokenBucket
+class FixedWindow
+class MetricsRateLimiter
+
+class RateLimitConfig
+
+TokenBucketFactory ..|> IRateLimiterFactory
+FixedWindowFactory ..|> IRateLimiterFactory
+MetricsRateLimiterFactory ..|> IRateLimiterFactory
+
+TokenBucket ..|> IRateLimiter
+FixedWindow ..|> IRateLimiter
+MetricsRateLimiter ..|> IRateLimiter
+
+IRateLimiterFactory ..> RateLimitConfig : používa
+IRateLimiterFactory ..> IRateLimiter : vytvára
+TokenBucketFactory ..> TokenBucket : vytvára
+FixedWindowFactory ..> FixedWindow : vytvára
+
+MetricsRateLimiterFactory --> IRateLimiterFactory : deleguje vytvorenie
+MetricsRateLimiterFactory ..> MetricsRateLimiter : vytvára
+
+@enduml

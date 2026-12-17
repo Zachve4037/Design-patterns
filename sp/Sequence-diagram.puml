@@ -1,0 +1,136 @@
+@startuml Sequence-diagram
+autonumber
+title TCP brána a pracovné vlákno
+actor Klient
+participant TcpGateway as Gateway
+participant MatchingWorker as Worker
+participant "Completion Queue" as Completion
+Klient -> Gateway: AUTH account_id, token
+Gateway -> Gateway: Limit spojenia a overenie AUTH\nProxy vznikne iba po úspechu
+Gateway --> Klient: OK AUTHENTICATED / ERROR
+Klient -> Gateway: NEW / CANCEL
+Gateway -> Gateway: Limity a parser
+alt Zamietnutie bránou
+    Gateway --> Klient: ERROR s dôvodom
+else Požiadavka je platná
+    ref over Gateway, Worker
+      Proxy a prijatie do fronty
+      (nasledujúci diagram)
+    end ref
+    alt Zamietnutie Proxy alebo služby
+        Gateway --> Klient: ERROR s dôvodom
+    else Queued
+        Worker -> Worker: requests_.wait_pop()
+        ref over Worker
+          Spracovanie v RequestProcessor
+          (diagram vykonania v jadre)
+        end ref
+        Worker -> Completion: wait_push(completion)
+        Worker -> Gateway: Upozornenie cez eventfd
+        Gateway -> Worker: try_take_completion()
+        Worker -> Completion: try_pop()
+        Completion --> Worker: RequestCompletion
+        Worker --> Gateway: RequestCompletion
+        Gateway --> Klient: OK / ERROR
+    end
+end
+@enduml
+
+@startuml Sequence-submission
+autonumber
+title Proxy a prijatie požiadavky do fronty
+participant TcpGateway as Gateway
+participant "AccountRequest\nProxy" as Proxy
+participant "WorkerRequest\nSubmissionService" as Submission
+participant MatchingWorker as Worker
+Gateway -> Proxy: submit(submission)
+Proxy -> Proxy: Porovnanie účtu s identitou AUTH
+alt Účet sa nezhoduje
+    Proxy --> Gateway: AccountIdMismatch
+else Účet sa zhoduje
+    Proxy -> Submission: submit(submission)
+    Submission -> Submission: Dostupnosť workera a rozsah ID
+    alt Worker alebo ID nie sú dostupné
+        Submission --> Proxy: ServerUnavailable / RequestIdExhausted
+    else Možno prijať požiadavku
+        Submission -> Worker: try_submit(queued)
+        Worker --> Submission: true / false
+        opt Vloženie uspelo
+            Submission -> Submission: Zvýšenie next_request_id_
+        end
+        Submission --> Proxy: Queued / ServerBusy
+    end
+    Proxy --> Gateway: SubmissionStatus
+end
+@enduml
+
+@startuml Sequence-processing
+autonumber
+title Vykonanie požiadavky v jadre
+participant RequestProcessor as Processor
+participant ICommand as Command
+participant "IRequestValidationHandler" as Validation
+participant OrderBook as Book
+Processor -> Processor: Kontrola ID, cache a poradia
+alt Opakovaná požiadavka alebo neplatné poradie
+    Processor -> Processor: Výsledok z cache alebo zamietnutie
+else Nová požiadavka v poradí
+    Processor -> Book: snapshot()
+    Book --> Processor: before
+    Processor -> Command: execute(receiver)
+    Command -> Processor: execute_new() / execute_cancel()\n/ execute_replace()
+    Processor -> Validation: handle(request, context)
+    Validation --> Processor: optional<RequestError>
+    alt Validácia zlyhá
+        Processor --> Command: Zamietnutý výsledok
+    else Validácia uspeje
+        Processor -> Book: process_order() / cancel_order()\n/ replace_order()
+        Book --> Processor: Výsledok operácie
+        Processor -> Processor: Aktualizácia rizikového stavu
+        Processor --> Command: RequestResult
+    end
+    Command --> Processor: RequestResult
+    Processor -> Processor: Cache, história, audit,\nzvýšenie sekvencie
+    opt Prijatá požiadavka
+        ref over Processor, Book
+          Publikovanie rozdielu snapshotov
+          (nasledujúci diagram)
+        end ref
+    end
+end
+note over Processor, Book
+  TCP prideľuje nové ID automaticky.
+  Retry, explicitné poradie a REPLACE sú dostupné cez API jadra.
+end note
+@enduml
+
+@startuml Sequence-observer
+autonumber
+title Publikovanie zmeny a aktualizácia repliky
+participant RequestProcessor as Processor
+participant OrderBookPublisher as Publisher
+participant OrderBook as Book
+participant "MessageChannel\nSimulator" as Channel
+participant "OrderBook\nSubscriber" as Subscriber
+note over Processor, Subscriber
+  Pred spustením aplikácia pripraví repliku zo snapshotu
+  a cez processor.subscribe() zaregistruje kanál.
+end note
+Processor -> Publisher: publish_changes(before)
+Publisher -> Book: snapshot()
+Book --> Publisher: after
+Publisher -> Publisher: Rozdiel snapshotov
+opt Rozdiel obsahuje operácie
+    Publisher -> Publisher: Zvýšenie publikačnej sekvencie
+    Publisher -> Channel: on_delta(delta)
+    Channel -> Subscriber: on_delta(delta)\n(režim Immediate)
+    Subscriber -> Subscriber: Kontrola sekvencie\na apply_delta() na replike
+    Subscriber --> Channel: SubscriberResult
+end
+Publisher --> Processor: optional<OrderBookDelta>
+note over Processor, Subscriber
+  Oznámenia aj aktualizácia repliky prebiehajú
+  v rovnakom pracovnom vlákne ako zmena knihy.
+  Zamietnutie ani výsledok z cache nevytvoria novú deltu.
+end note
+@enduml

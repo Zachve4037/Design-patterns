@@ -1,0 +1,39 @@
+@startuml
+
+Class CentrálnaJednotka {
+- zoznamZariadeni: List<Zariadenie>
+}
+
+Class Zariadenie {
+-id: String
+-nazov: String
+-stav: boolean
+}
+
+Interface Diagnostikovatelny {
++ spravDiagnostiku(): void
+}
+
+Class Svietidlo {}
+
+Class Alarm {}
+
+Class Termostat {
+- senzorTeploty: SenzorTeploty
+}
+
+Class SenzorTeploty {
++ merajTeplotu(): float
++ odosliData(): void
+}
+
+Zariadenie ..|> Diagnostikovatelny
+Svietidlo --|> Zariadenie
+Termostat --|> Zariadenie
+Alarm --|> Zariadenie
+SenzorTeploty --|> Zariadenie
+
+Termostat *-- SenzorTeploty
+
+CentrálnaJednotka o-- Zariadenie
+@enduml

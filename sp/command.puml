@@ -1,0 +1,54 @@
+@startuml
+title Command – spracovanie obchodných požiadaviek
+
+interface ICommand {
+    + execute(receiver: RequestProcessor): RequestResult
+}
+
+class NewOrderCommand {
+    - request_: NewOrder
+}
+
+class CancelOrderCommand {
+    - request_: CancelOrder
+}
+
+class ReplaceOrderCommand {
+    - request_: ReplaceOrder
+}
+
+class RequestProcessor {
+    + process(request_id, request): RequestResult
+    - execute(request): RequestResult
+    - execute_new(request): RequestResult
+    - execute_cancel(request): RequestResult
+    - execute_replace(request): RequestResult
+    - validate_request(request): optional<RequestError>
+}
+
+class NewOrder
+class CancelOrder
+class ReplaceOrder
+class RequestResult
+class OrderBook
+
+NewOrderCommand ..|> ICommand
+CancelOrderCommand ..|> ICommand
+ReplaceOrderCommand ..|> ICommand
+
+NewOrderCommand *-- NewOrder : obsahuje
+CancelOrderCommand *-- CancelOrder : obsahuje
+ReplaceOrderCommand *-- ReplaceOrder : obsahuje
+
+RequestProcessor ..> ICommand : vytvára a spúšťa
+ICommand ..> RequestProcessor : execute()
+ICommand ..> RequestResult : vracia
+RequestProcessor *-- OrderBook : vykonáva operácie
+
+note bottom of RequestProcessor
+  execute() vytvorí konkrétny príkaz.
+  Príkaz deleguje na súkromné execute_*(),
+  ktoré validujú a menia knihu.
+end note
+
+@enduml

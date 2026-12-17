@@ -1,0 +1,52 @@
+@startuml
+title Observer - distribúcia zmien knihy objednávok
+hide empty members
+
+interface IOrderBookObserver {
+    + on_delta(delta): void
+}
+class RequestProcessor {
+    - order_book_: OrderBook
+    - publisher_: OrderBookPublisher
+    + process(request_id, request)
+    + subscribe(observer)
+    + snapshot()
+}
+class OrderBookPublisher {
+    - book_: OrderBook&
+    - observers_
+    - sequence_
+    + subscribe(observer)
+    + unsubscribe(observer)
+    + publish_changes(before)
+}
+class MessageChannelSimulator {
+    - subscriber_: OrderBookSubscriber&
+    - mode_: DeliveryMode
+    + on_delta(delta): void
+}
+class OrderBookSubscriber {
+    - book_: OrderBook
+    - last_sequence_
+    + on_snapshot(snapshot)
+    + on_delta(delta)
+}
+class OrderBookDelta {
+    + sequence: Sequence
+    + operations: vector<OrderBookOperation>
+}
+RequestProcessor *-down- OrderBookPublisher
+OrderBookPublisher -down-> IOrderBookObserver : registruje
+MessageChannelSimulator .up.|> IOrderBookObserver
+MessageChannelSimulator -down-> OrderBookSubscriber : doručuje
+OrderBookPublisher ..> OrderBookDelta : vytvára
+
+note left of OrderBookPublisher
+  book_ odkazuje na order_book_
+  toho istého procesora.
+end note
+note bottom of OrderBookSubscriber
+  book_ je replika.
+  Aplikácia používa Immediate.
+end note
+@enduml

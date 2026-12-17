@@ -1,0 +1,37 @@
+@startuml
+title Proxy – ochrana vstupu do fronty
+
+skinparam classAttributeIconSize 0
+
+interface IRequestSubmissionService {
+    + submit(request): SubmissionStatus
+}
+
+class WorkerRequestSubmissionService <<Real Service>> {
+    - worker_: MatchingWorker*&
+    - next_request_id_: RequestId&
+    + submit(request): SubmissionStatus
+}
+
+class AccountRequestProxy <<Proxy>> {
+    - authenticated_account_: AccountId
+    - service_: IRequestSubmissionService&
+    + submit(request): SubmissionStatus
+}
+
+class TcpGateway <<Client>>
+class ClientSession {
+    + account_id: optional<AccountId>
+    + submission_service: unique_ptr<IRequestSubmissionService>
+}
+class MatchingWorker
+
+WorkerRequestSubmissionService ..|> IRequestSubmissionService
+AccountRequestProxy ..|> IRequestSubmissionService
+AccountRequestProxy --> IRequestSubmissionService : overí účet a deleguje
+TcpGateway *-- WorkerRequestSubmissionService
+TcpGateway *-- ClientSession
+ClientSession *-- AccountRequestProxy : vznikne po AUTH
+TcpGateway ..> IRequestSubmissionService : odovzdá príkaz cez rozhranie
+WorkerRequestSubmissionService --> MatchingWorker : try_submit()
+@enduml

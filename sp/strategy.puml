@@ -1,0 +1,42 @@
+@startuml
+title Strategy – obmedzovanie požiadaviek
+
+interface IRateLimiter {
+    + try_consume(now): bool
+}
+
+class TokenBucket {
+    - capacity_: double
+    - refill_rate_: double
+    - tokens_: double
+    + try_consume(now): bool
+}
+
+class FixedWindow {
+    - capacity_: size_t
+    - window_duration_: Duration
+    - window_start_: TimePoint
+    - request_count_: size_t
+    + try_consume(now): bool
+}
+
+class TcpGateway {
+    - account_limiters_
+    + run(): void
+    + stop(): void
+}
+
+class ClientSession {
+    + connection_limiter: unique_ptr<IRateLimiter>
+    + account_limiter: IRateLimiter*
+}
+
+TokenBucket ..|> IRateLimiter
+FixedWindow ..|> IRateLimiter
+
+TcpGateway --> IRateLimiter : používa
+TcpGateway *-- ClientSession
+ClientSession --> IRateLimiter : používa
+
+
+@enduml
